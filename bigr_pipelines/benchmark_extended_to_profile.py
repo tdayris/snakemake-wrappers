@@ -68,11 +68,14 @@ def fmt_month(month: int) -> str:
 def bytes_to_mb(b: int | float) -> int | float:
     return b / 10**6
 
+
 def mb_to_gb(mb: int | float) -> int | float:
     return mb / 1_000
 
+
 def bytes_to_gb(b: int | float) -> int | float:
     return mb_to_gb(bytes_to_mb(b))
+
 
 def gb_to_mb(gb: int | float) -> int | float:
     return gb * 1_000
@@ -108,7 +111,8 @@ def series_of_dicts_to_frame(
     )
     records.columns = [f"{series_name}_{c}" for c in records.columns]
     return records
-    
+
+
 def load_google_machine_types(
     machine_types_path: pathlib.Path,
     googlebatch_boot_disk_type: str = "hyperdisk-balanced",
@@ -125,27 +129,50 @@ def load_google_machine_types(
     machine_types["vCPU"] = [int(str(i).split(" ")[0]) for i in machine_types.vCPU]
     machine_types = machine_types[machine_types["#"] == 3]
     allowed_machine_types_hyperdisk_balanced: tuple[str] = (
-        "c3", "c3d", "c4", "c4a", "c4d", "n4", "n4a", "n4d", "h3", "m3", "g4", "a3", "a4"
+        "c3",
+        "c3d",
+        "c4",
+        "c4a",
+        "c4d",
+        "n4",
+        "n4a",
+        "n4d",
+        "h3",
+        "m3",
+        "g4",
+        "a3",
+        "a4",
     )
     allowed_machine_types_hyperdisk_extreme: tuple[str] = (
-        "c3", "c3d", "c4", "n4", "m3"
+        "c3",
+        "c3d",
+        "c4",
+        "n4",
+        "m3",
     )
-    allowed_machine_types_hyperdisk_balanced_nvidia: tuple[str] = (
-        "n4", "n4a", "n4d"
-    )
+    allowed_machine_types_hyperdisk_balanced_nvidia: tuple[str] = ("n4", "n4a", "n4d")
     # Keep only machines that accept hyperdisks.
     if googlebatch_boot_disk_type == "hyperdisk-balanced":
-        machine_types = machine_types[machine_types["Name"].str.startswith(allowed_machine_types_hyperdisk_balanced)]
+        machine_types = machine_types[
+            machine_types["Name"].str.startswith(
+                allowed_machine_types_hyperdisk_balanced
+            )
+        ]
     elif googlebatch_boot_disk_type == "hyperdisk-extreme":
-        machine_types = machine_types[machine_types["Name"].str.startswith(allowed_machine_types_hyperdisk_extreme)]
+        machine_types = machine_types[
+            machine_types["Name"].str.startswith(
+                allowed_machine_types_hyperdisk_extreme
+            )
+        ]
 
     # Remove tailing white spaces on str cols
-    machine_types = machine_types.apply(lambda col: col.str.strip() if col.dtype == "object" else col)
+    machine_types = machine_types.apply(
+        lambda col: col.str.strip() if col.dtype == "object" else col
+    )
 
     # Sorting to always return cheapest mechine
     machine_types = machine_types.sort_values(by="Hour", ascending=True)
     return machine_types
-
 
 
 def chose_google_machine_type(
@@ -168,7 +195,7 @@ def chose_google_machine_type(
 
     # Mean case
     cpu = known["threads"].mean()
-    mem_gb = known["memory_gb"].mean() 
+    mem_gb = known["memory_gb"].mean()
     for machine in machine_types.itertuples():
         if (cpu <= machine.vCPU) and (mem_gb <= machine.Memory):
             machine_lists[1] = machine.Name
@@ -210,14 +237,19 @@ def process_extended_benchmark(
     )
     benchmark = pandas.concat(
         [
-            benchmark, 
+            benchmark,
             resources,
-            pandas.DataFrame({
-                "memory_efficiency": benchmark["max_rss"] / resources["resources_mem_mb"],
-                "time_efficiency": benchmark["s"] / resources["resources_runtime"].map(min_to_sec),
-                "disk_efficiency": (benchmark["io_out"] + benchmark["io_in"]) / resources["resources_disk_mb"],
-            }),
-        ], 
+            pandas.DataFrame(
+                {
+                    "memory_efficiency": benchmark["max_rss"]
+                    / resources["resources_mem_mb"],
+                    "time_efficiency": benchmark["s"]
+                    / resources["resources_runtime"].map(min_to_sec),
+                    "disk_efficiency": (benchmark["io_out"] + benchmark["io_in"])
+                    / resources["resources_disk_mb"],
+                }
+            ),
+        ],
         axis=1,
     )
 
@@ -229,113 +261,166 @@ def process_extended_benchmark(
     benchmark = pandas.concat(
         [
             benchmark,
-            pandas.DataFrame({
-                "input_size_mb_total": input_data_size.sum(axis=1),
-                "input_size_gb_total": input_data_size.sum(axis=1).map(mb_to_gb),
-                "human_input_size_total": input_data_size.sum(axis=1).map(fmt_mb),
-            }),
+            pandas.DataFrame(
+                {
+                    "input_size_mb_total": input_data_size.sum(axis=1),
+                    "input_size_gb_total": input_data_size.sum(axis=1).map(mb_to_gb),
+                    "human_input_size_total": input_data_size.sum(axis=1).map(fmt_mb),
+                }
+            ),
         ],
-        axis = 1,
+        axis=1,
     )
 
     # Additional human conversions
     benchmark = pandas.concat(
         [
             benchmark,
-            pandas.DataFrame({
-                "seconds": benchmark["s"].copy(),
-                "human_runtime": benchmark["s"].map(fmt_seconds),
-                "human_ram": benchmark["max_rss"].map(fmt_mb),
-                "minutes": benchmark["s"].map(sec_to_min),
-                "hours": benchmark["s"].map(sec_to_h),
-                "memory_mb": benchmark["max_rss"].copy(),
-                "memory_gb": benchmark["max_rss"].map(mb_to_gb),
-                "disk_bytes": benchmark["io_in"] + benchmark["io_out"],
-            }),
+            pandas.DataFrame(
+                {
+                    "seconds": benchmark["s"].copy(),
+                    "human_runtime": benchmark["s"].map(fmt_seconds),
+                    "human_ram": benchmark["max_rss"].map(fmt_mb),
+                    "minutes": benchmark["s"].map(sec_to_min),
+                    "hours": benchmark["s"].map(sec_to_h),
+                    "memory_mb": benchmark["max_rss"].copy(),
+                    "memory_gb": benchmark["max_rss"].map(mb_to_gb),
+                    "disk_bytes": benchmark["io_in"] + benchmark["io_out"],
+                }
+            ),
         ],
-        axis = 1,
+        axis=1,
     )
     benchmark = pandas.concat(
         [
             benchmark,
-            pandas.DataFrame({
-                "disk_mb": benchmark["disk_bytes"].map(bytes_to_mb),
-                "disk_gb": benchmark["disk_bytes"].map(bytes_to_gb),
-                "human_disk": benchmark["disk_bytes"].map(fmt_bytes),
-            }),
+            pandas.DataFrame(
+                {
+                    "disk_mb": benchmark["disk_bytes"].map(bytes_to_mb),
+                    "disk_gb": benchmark["disk_bytes"].map(bytes_to_gb),
+                    "human_disk": benchmark["disk_bytes"].map(fmt_bytes),
+                }
+            ),
         ],
-        axis = 1,
+        axis=1,
     )
 
     # Determine best/worst cases
     benchmark = pandas.concat(
         [
             benchmark,
-            pandas.DataFrame({
-                "max_ram_mb": benchmark.groupby("rule_name")["memory_mb"].transform("max"),
-                "min_ram_mb": benchmark.groupby("rule_name")["memory_mb"].transform("min"),
-                "max_ram_gb": benchmark.groupby("rule_name")["memory_gb"].transform("max"),
-                "min_ram_gb": benchmark.groupby("rule_name")["memory_gb"].transform("min"),
-                "max_time_minutes": benchmark.groupby("rule_name")["minutes"].transform("max"),
-                "min_time_minutes": benchmark.groupby("rule_name")["minutes"].transform("min"),
-                "max_time_seconds": benchmark.groupby("rule_name")["seconds"].transform("max"),
-                "min_time_seconds": benchmark.groupby("rule_name")["seconds"].transform("min"),
-                "max_disk_mb": benchmark.groupby("rule_name")["disk_mb"].transform("max"),
-                "min_disk_mb": benchmark.groupby("rule_name")["disk_mb"].transform("min"),
-                "max_disk_gb": benchmark.groupby("rule_name")["disk_gb"].transform("max"),
-                "min_disk_gb": benchmark.groupby("rule_name")["disk_gb"].transform("min"),
-                "max_input_size_mb": benchmark.groupby("rule_name")["input_size_mb_total"].transform("max"),
-                "min_input_size_mb": benchmark.groupby("rule_name")["input_size_mb_total"].transform("min"),
-            }),
+            pandas.DataFrame(
+                {
+                    "max_ram_mb": benchmark.groupby("rule_name")["memory_mb"].transform(
+                        "max"
+                    ),
+                    "min_ram_mb": benchmark.groupby("rule_name")["memory_mb"].transform(
+                        "min"
+                    ),
+                    "max_ram_gb": benchmark.groupby("rule_name")["memory_gb"].transform(
+                        "max"
+                    ),
+                    "min_ram_gb": benchmark.groupby("rule_name")["memory_gb"].transform(
+                        "min"
+                    ),
+                    "max_time_minutes": benchmark.groupby("rule_name")[
+                        "minutes"
+                    ].transform("max"),
+                    "min_time_minutes": benchmark.groupby("rule_name")[
+                        "minutes"
+                    ].transform("min"),
+                    "max_time_seconds": benchmark.groupby("rule_name")[
+                        "seconds"
+                    ].transform("max"),
+                    "min_time_seconds": benchmark.groupby("rule_name")[
+                        "seconds"
+                    ].transform("min"),
+                    "max_disk_mb": benchmark.groupby("rule_name")["disk_mb"].transform(
+                        "max"
+                    ),
+                    "min_disk_mb": benchmark.groupby("rule_name")["disk_mb"].transform(
+                        "min"
+                    ),
+                    "max_disk_gb": benchmark.groupby("rule_name")["disk_gb"].transform(
+                        "max"
+                    ),
+                    "min_disk_gb": benchmark.groupby("rule_name")["disk_gb"].transform(
+                        "min"
+                    ),
+                    "max_input_size_mb": benchmark.groupby("rule_name")[
+                        "input_size_mb_total"
+                    ].transform("max"),
+                    "min_input_size_mb": benchmark.groupby("rule_name")[
+                        "input_size_mb_total"
+                    ].transform("min"),
+                }
+            ),
         ],
-        axis = 1,
+        axis=1,
     )
     benchmark = pandas.concat(
         [
             benchmark,
-            pandas.DataFrame({
-                "human_max_ram": benchmark["max_ram_mb"].map(fmt_mb),
-                "human_min_ram": benchmark["min_ram_mb"].map(fmt_mb),
-                "human_max_time": benchmark["max_time_minutes"].map(fmt_minutes),
-                "human_min_time": benchmark["min_time_minutes"].map(fmt_minutes),
-                "human_max_disk": benchmark["max_disk_mb"].map(fmt_mb),
-                "human_min_disk": benchmark["min_disk_mb"].map(fmt_mb),
-            }),
+            pandas.DataFrame(
+                {
+                    "human_max_ram": benchmark["max_ram_mb"].map(fmt_mb),
+                    "human_min_ram": benchmark["min_ram_mb"].map(fmt_mb),
+                    "human_max_time": benchmark["max_time_minutes"].map(fmt_minutes),
+                    "human_min_time": benchmark["min_time_minutes"].map(fmt_minutes),
+                    "human_max_disk": benchmark["max_disk_mb"].map(fmt_mb),
+                    "human_min_disk": benchmark["min_disk_mb"].map(fmt_mb),
+                }
+            ),
         ],
-        axis = 1,
+        axis=1,
     )
-
 
     # Compute resources ratios
     benchmark = pandas.concat(
         [
             benchmark,
-            pandas.DataFrame({
-                "minutes_per_in_mb": [
-                    minutes / input_size_mb if input_size_mb > 0 else 0
-                    for minutes, input_size_mb in zip(benchmark["max_time_minutes"], benchmark["max_input_size_mb"])
-                ],
-                "seconds_per_in_mb": [
-                    seconds / input_size_mb if input_size_mb > 0 else 0
-                    for seconds, input_size_mb in zip(benchmark["max_time_seconds"], benchmark["max_input_size_mb"])
-                ],
-                "memory_mb_per_in_mb": [
-                    memory_mb / input_size_mb if input_size_mb > 0 else 0
-                    for memory_mb, input_size_mb in zip(benchmark["max_ram_mb"], benchmark["max_input_size_mb"])
-                ],
-                "memory_gb_per_in_mb": [
-                    memory_gb / input_size_mb if input_size_mb > 0 else 0
-                    for memory_gb, input_size_mb in zip(benchmark["max_ram_gb"], benchmark["max_input_size_mb"])
-                ],
-                "disk_mb_per_in_mb": [
-                    disk_mb / input_size_mb if input_size_mb > 0 else 0
-                    for disk_mb, input_size_mb in zip(benchmark["max_disk_mb"], benchmark["max_input_size_mb"])
-                ],
-                "disk_gb_per_in_mb": [
-                    disk_gb / input_size_mb if input_size_mb > 0 else 0
-                    for disk_gb, input_size_mb in zip(benchmark["max_disk_gb"], benchmark["max_input_size_mb"])
-                ],
-            }),
+            pandas.DataFrame(
+                {
+                    "minutes_per_in_mb": [
+                        minutes / input_size_mb if input_size_mb > 0 else 0
+                        for minutes, input_size_mb in zip(
+                            benchmark["max_time_minutes"],
+                            benchmark["max_input_size_mb"],
+                        )
+                    ],
+                    "seconds_per_in_mb": [
+                        seconds / input_size_mb if input_size_mb > 0 else 0
+                        for seconds, input_size_mb in zip(
+                            benchmark["max_time_seconds"],
+                            benchmark["max_input_size_mb"],
+                        )
+                    ],
+                    "memory_mb_per_in_mb": [
+                        memory_mb / input_size_mb if input_size_mb > 0 else 0
+                        for memory_mb, input_size_mb in zip(
+                            benchmark["max_ram_mb"], benchmark["max_input_size_mb"]
+                        )
+                    ],
+                    "memory_gb_per_in_mb": [
+                        memory_gb / input_size_mb if input_size_mb > 0 else 0
+                        for memory_gb, input_size_mb in zip(
+                            benchmark["max_ram_gb"], benchmark["max_input_size_mb"]
+                        )
+                    ],
+                    "disk_mb_per_in_mb": [
+                        disk_mb / input_size_mb if input_size_mb > 0 else 0
+                        for disk_mb, input_size_mb in zip(
+                            benchmark["max_disk_mb"], benchmark["max_input_size_mb"]
+                        )
+                    ],
+                    "disk_gb_per_in_mb": [
+                        disk_gb / input_size_mb if input_size_mb > 0 else 0
+                        for disk_gb, input_size_mb in zip(
+                            benchmark["max_disk_gb"], benchmark["max_input_size_mb"]
+                        )
+                    ],
+                }
+            ),
         ],
         axis=1,
     )
@@ -345,33 +430,64 @@ def process_extended_benchmark(
     remaining_disk_space_bytes: int = shutil.disk_usage(script_dir).free
     available_ram_bytes: int = psutil.virtual_memory().total
 
-
     # Determine prediction functions
     benchmark = pandas.concat(
         [
             benchmark,
-            pandas.DataFrame({
-                "prediction_function_ram_mb": [
-                    f"attempt * {memory_mb_per_in_mb} * input.size_mb" if memory_mb_per_in_mb <= 1 else f"attempt * {memory_mb}"
-                    for memory_mb_per_in_mb, memory_mb in zip(benchmark["memory_mb_per_in_mb"], benchmark["memory_mb"])
-                ],
-                "prediction_function_time_minutes": [
-                    f"attempt * {minutes_per_in_mb} * input.size_mb" if minutes_per_in_mb <= 1 else f"attempt * {minutes}"
-                    for minutes, minutes_per_in_mb in zip(benchmark["minutes"], benchmark["minutes_per_in_mb"])
-                ],
-                "prediction_function_time_seconds": [
-                    f"attempt * {seconds_per_in_mb} * input.size_mb" if seconds_per_in_mb <= 1 else f"attempt * {seconds}"
-                    for seconds, seconds_per_in_mb in zip(benchmark["seconds"], benchmark["seconds_per_in_mb"])
-                ],
-                "prediction_function_disk_mb": [
-                    f"attempt * {disk_mb_per_in_mb} * input.size_mb" if disk_mb_per_in_mb <= 1 else f"attempt * {disk_mb}"
-                    for disk_mb, disk_mb_per_in_mb in zip(benchmark["disk_mb"], benchmark["disk_mb_per_in_mb"])
-                ],
-                "prediction_function_disk_gb": [
-                    f"attempt * {disk_gb_per_in_mb} * input.size_mb" if disk_gb_per_in_mb <= 1 else f"attempt * {disk_gb}"
-                    for disk_gb_per_in_mb, disk_gb in zip(benchmark["disk_gb_per_in_mb"], benchmark["disk_gb"])
-                ],
-            }),
+            pandas.DataFrame(
+                {
+                    "prediction_function_ram_mb": [
+                        (
+                            f"attempt * {memory_mb_per_in_mb} * input.size_mb"
+                            if memory_mb_per_in_mb <= 1
+                            else f"attempt * {memory_mb}"
+                        )
+                        for memory_mb_per_in_mb, memory_mb in zip(
+                            benchmark["memory_mb_per_in_mb"], benchmark["memory_mb"]
+                        )
+                    ],
+                    "prediction_function_time_minutes": [
+                        (
+                            f"attempt * {minutes_per_in_mb} * input.size_mb"
+                            if minutes_per_in_mb <= 1
+                            else f"attempt * {minutes}"
+                        )
+                        for minutes, minutes_per_in_mb in zip(
+                            benchmark["minutes"], benchmark["minutes_per_in_mb"]
+                        )
+                    ],
+                    "prediction_function_time_seconds": [
+                        (
+                            f"attempt * {seconds_per_in_mb} * input.size_mb"
+                            if seconds_per_in_mb <= 1
+                            else f"attempt * {seconds}"
+                        )
+                        for seconds, seconds_per_in_mb in zip(
+                            benchmark["seconds"], benchmark["seconds_per_in_mb"]
+                        )
+                    ],
+                    "prediction_function_disk_mb": [
+                        (
+                            f"attempt * {disk_mb_per_in_mb} * input.size_mb"
+                            if disk_mb_per_in_mb <= 1
+                            else f"attempt * {disk_mb}"
+                        )
+                        for disk_mb, disk_mb_per_in_mb in zip(
+                            benchmark["disk_mb"], benchmark["disk_mb_per_in_mb"]
+                        )
+                    ],
+                    "prediction_function_disk_gb": [
+                        (
+                            f"attempt * {disk_gb_per_in_mb} * input.size_mb"
+                            if disk_gb_per_in_mb <= 1
+                            else f"attempt * {disk_gb}"
+                        )
+                        for disk_gb_per_in_mb, disk_gb in zip(
+                            benchmark["disk_gb_per_in_mb"], benchmark["disk_gb"]
+                        )
+                    ],
+                }
+            ),
         ],
         axis=1,
     )
@@ -381,36 +497,53 @@ def process_extended_benchmark(
         # Google prediction functions
         max_ram: int = tb_to_mb(1)
         min_ram: int | float = max(job.min_ram_mb, gb_to_mb(1.7))
-        per_scope_functions["googlebatch_memory"].append(f"round(min({max_ram}, max({min_ram}, {job.prediction_function_ram_mb})))")
+        per_scope_functions["googlebatch_memory"].append(
+            f"round(min({max_ram}, max({min_ram}, {job.prediction_function_ram_mb})))"
+        )
 
         min_disk: int = max(job.min_disk_gb, 35)
-        per_scope_functions["googlebatch_boot_disk_gb"].append(f"round(min(1000, max({min_disk}, {job.prediction_function_disk_gb})))")
+        per_scope_functions["googlebatch_boot_disk_gb"].append(
+            f"round(min(1000, max({min_disk}, {job.prediction_function_disk_gb})))"
+        )
 
-        one_month: int = 2.6298 * 10 ** 6
+        one_month: int = 2.6298 * 10**6
         ten_minutes: int = max(min_to_sec(10), job.min_time_seconds)
-        per_scope_functions["googlebatch_max_run_duration"].append(f"round(min({one_month}, max({ten_minutes}, {job.prediction_function_time_seconds})))")
+        per_scope_functions["googlebatch_max_run_duration"].append(
+            f"round(min({one_month}, max({ten_minutes}, {job.prediction_function_time_seconds})))"
+        )
 
-        machine, price = chose_google_machine_type(benchmark[benchmark["rule_name"] == job.rule_name], machine_types)
+        machine, price = chose_google_machine_type(
+            benchmark[benchmark["rule_name"] == job.rule_name], machine_types
+        )
         per_scope_functions["googlebatch_machine_type_best"].append(machine[0])
         per_scope_functions["googlebatch_machine_type_worst"].append(machine[-1])
         per_scope_functions["googlebatch_machine_price_best"].append(price[0])
         per_scope_functions["googlebatch_machine_price_worst"].append(price[-1])
 
-
         # Slurm / local prediction functions
         ten_minutes: int = max(10, job.min_time_seconds)
-        per_scope_functions["slurm_runtime"].append(f"round(min({one_month}, max({ten_minutes}, {job.prediction_function_time_minutes})))")
+        per_scope_functions["slurm_runtime"].append(
+            f"round(min({one_month}, max({ten_minutes}, {job.prediction_function_time_minutes})))"
+        )
 
         max_ram = 760_000
         min_ram = 250
-        per_scope_functions["slurm_mem"].append(f"round(min({max_ram}, max({min_ram}, {job.prediction_function_ram_mb})))")
+        per_scope_functions["slurm_mem"].append(
+            f"round(min({max_ram}, max({min_ram}, {job.prediction_function_ram_mb})))"
+        )
         per_scope_functions["slurm_mem_mb"].append(per_scope_functions["slurm_mem"][-1])
 
-        per_scope_functions["slurm_disk_mb"].append(f"round(min({remaining_disk_space_bytes}, max(1, {job.prediction_function_disk_mb})))")
-        per_scope_functions["slurm_account_cmd"].append("sacctmgr -nP show assoc where user=$USER format=account")
+        per_scope_functions["slurm_disk_mb"].append(
+            f"round(min({remaining_disk_space_bytes}, max(1, {job.prediction_function_disk_mb})))"
+        )
+        per_scope_functions["slurm_account_cmd"].append(
+            "sacctmgr -nP show assoc where user=$USER format=account"
+        )
 
         per_scope_functions["slurm_account"].append("igr_hpc")
-        per_scope_functions["cluster_cmd"].append("scontrol show config | grep ClusterName")
+        per_scope_functions["cluster_cmd"].append(
+            "scontrol show config | grep ClusterName"
+        )
         per_scope_functions["cluster"].append("flamingo")
 
     benchmark = pandas.concat(
@@ -420,11 +553,17 @@ def process_extended_benchmark(
         ],
         axis=1,
     )
-        
 
     # Build example predictions
     for attempt in (1, 2, 13):
-        for resource in ("googlebatch_memory", "googlebatch_boot_disk_gb", "googlebatch_max_run_duration", "slurm_runtime", "slurm_mem", "slurm_disk_mb"):
+        for resource in (
+            "googlebatch_memory",
+            "googlebatch_boot_disk_gb",
+            "googlebatch_max_run_duration",
+            "slurm_runtime",
+            "slurm_mem",
+            "slurm_disk_mb",
+        ):
             prediction = [].copy()
             efficiency = [].copy()
             human = [].copy()
@@ -450,15 +589,16 @@ def process_extended_benchmark(
             benchmark = pandas.concat(
                 [
                     benchmark,
-                    pandas.DataFrame({
-                        f"example_prediction_function_{resource}_attempt_{attempt}": prediction.copy(),
-                        f"efficiency_prediction_function_{resource}_attempt_{attempt}": efficiency.copy(),
-                        f"human_example_prediction_function_{resource}_attempt_{attempt}": human.copy(),
-                    }),
+                    pandas.DataFrame(
+                        {
+                            f"example_prediction_function_{resource}_attempt_{attempt}": prediction.copy(),
+                            f"efficiency_prediction_function_{resource}_attempt_{attempt}": efficiency.copy(),
+                            f"human_example_prediction_function_{resource}_attempt_{attempt}": human.copy(),
+                        }
+                    ),
                 ],
                 axis=1,
             )
-            
 
     benchmark = benchmark.sort_values(by=["rule_name", "input_size_mb_total"])
     return benchmark
@@ -483,7 +623,9 @@ def save_results(
     for rule in sorted(set(benchmark.rule_name)):
         subset: pandas.DataFrame = benchmark[benchmark["rule_name"] == rule]
         nb_observations: int = len(subset)
-        is_enough: str = ", which is not enough to be reliable" if nb_observations <= 30 else "."
+        is_enough: str = (
+            ", which is not enough to be reliable" if nb_observations <= 30 else "."
+        )
         rule_info = next(subset.sample(n=1, random_state=seed).itertuples(index=False))
         google_config_content += [
             f"  {rule}:",
@@ -523,7 +665,7 @@ def save_results(
             f"    # Machine required in worst case: {rule_info.googlebatch_machine_type_worst} ({rule_info.googlebatch_machine_price_worst} $ per hour)",
             f"    # In worst case, this rule would cost up to {rule_info.googlebatch_machine_price_worst * rule_info.hours}$",
             f"    googlebatch_machine_type: '{rule_info.googlebatch_machine_type_best}'",
-            ""
+            "",
         ]
     with google_config.open("w") as yaml_stream:
         yaml_stream.write("\n".join(google_config_content))
@@ -537,9 +679,13 @@ def save_results(
         "",
     ]
     for rule in sorted(set(benchmark.clean_rule_name)):
-        subset: pandas.DataFrame = benchmark[benchmark["clean_rule_name"] == rule].copy()
+        subset: pandas.DataFrame = benchmark[
+            benchmark["clean_rule_name"] == rule
+        ].copy()
         nb_observations: int = len(subset)
-        is_enough: str = ", which is not enough to be reliable" if nb_observations <= 30 else "."
+        is_enough: str = (
+            ", which is not enough to be reliable" if nb_observations <= 30 else "."
+        )
         rule_info = next(subset.sample(n=1, random_state=seed).itertuples(index=False))
         resources_plot: pathlib.Path = directory / "gcloud" / f"{rule}_resources.png"
         save_resources_graph(benchmark=subset, output=resources_plot)
@@ -560,10 +706,9 @@ def save_results(
             "",
             "Reservations through google batch works in Mb of RAM, seconds, and Gb of disk space.",
             "",
-            f"{subset.describe().to_markdown()}"
-            "",
+            f"{subset.describe().to_markdown()}" "",
         ]
-            
+
     # Save flamingo profile
     slurm_config = directory / "slurm" / "config.yaml"
     slurm_config.parent.mkdir(parents=True, exist_ok=True)
@@ -571,7 +716,9 @@ def save_results(
     for rule in sorted(set(benchmark.rule_name)):
         subset: pandas.DataFrame = benchmark[benchmark["rule_name"] == rule]
         nb_observations: int = len(subset)
-        is_enough: str = ", which is not enough to be reliable" if nb_observations <= 30 else "."
+        is_enough: str = (
+            ", which is not enough to be reliable" if nb_observations <= 30 else "."
+        )
         rule_info = next(subset.sample(n=1, random_state=seed).itertuples(index=False))
         flamingo_config_content += [
             f"  {rule}:",
@@ -622,7 +769,7 @@ def save_results(
 
     with slurm_config.open("w") as yaml_stream:
         yaml_stream.write("\n".join(flamingo_config_content))
- 
+
     # Save google information in markdown
     google_markdown: pathlib.Path = directory / "slurm" / "README.md"
     google_markdown_content = [
@@ -632,9 +779,13 @@ def save_results(
         "",
     ]
     for rule in sorted(set(benchmark.clean_rule_name)):
-        subset: pandas.DataFrame = benchmark[benchmark["clean_rule_name"] == rule].copy()
+        subset: pandas.DataFrame = benchmark[
+            benchmark["clean_rule_name"] == rule
+        ].copy()
         nb_observations: int = len(subset)
-        is_enough: str = ", which is not enough to be reliable" if nb_observations <= 30 else "."
+        is_enough: str = (
+            ", which is not enough to be reliable" if nb_observations <= 30 else "."
+        )
         rule_info = next(subset.sample(n=1, random_state=seed).itertuples(index=False))
         resources_plot: pathlib.Path = directory / "slurm" / f"{rule}_resources.png"
         save_resources_graph(benchmark=subset, output=resources_plot)
@@ -655,8 +806,7 @@ def save_results(
             "",
             "Reservations through google batch works in Mb of RAM, seconds, and Gb of disk space.",
             "",
-            f"{subset.describe().to_markdown()}"
-            "",
+            f"{subset.describe().to_markdown()}" "",
         ]
 
 
@@ -700,7 +850,7 @@ if __name__ == "__main__":
     try:
         cluster_name = shell(
             cmd="scontrol show config | grep ClusterName | rev | cut -f 1 -d ' ' | rev",
-            read=True
+            read=True,
         ).strip()
     except subprocess.CalledProcessError:
         logger.warning(
@@ -710,16 +860,13 @@ if __name__ == "__main__":
 
     try:
         slurm_account = shell(
-            cmd="sacctmgr -nP show assoc where user=$USER format=account",
-            read=True
+            cmd="sacctmgr -nP show assoc where user=$USER format=account", read=True
         ).strip()
     except subprocess.CalledProcessError:
         logger.warning(
             "Could not determine cluster account, "
             "switching off this parameter in slurm profile"
         )
-
-    
 
     parser = argparse.ArgumentParser(
         description=__doc__,
@@ -786,7 +933,9 @@ if __name__ == "__main__":
     )
     data: pandas.DataFrame = cat_dataframes(tsv_paths)
 
-    machine_types: pandas.DataFrame = load_google_machine_types(pathlib.Path(args.google_machines))
+    machine_types: pandas.DataFrame = load_google_machine_types(
+        pathlib.Path(args.google_machines)
+    )
 
     benchmarks: pandas.DataFrame = process_extended_benchmark(data, machine_types)
     save_results(
@@ -794,5 +943,5 @@ if __name__ == "__main__":
         benchmark=benchmarks,
         slurm_account=args.slurm_account,
         cluster_name=args.cluster_name,
-        seed=args.seed
+        seed=args.seed,
     )
