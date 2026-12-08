@@ -1,0 +1,687 @@
+# -*- coding: utf-8 -*-
+
+import csv
+import os.path
+import pandas
+import pathlib
+import snakemake_interface_storage_plugins.storage_provider
+import typing
+
+# Load samples table if needed
+if not (("samples" in locals()) or ("samples" in globals())):
+  samples_table_path: str = config.get("samples_table", "config/samples.csv")
+
+  # Detect column separator
+
+  with open(samples_table_path, "r") as table_stream:
+    dialect: csv.Dialect = csv.Sniffer().sniff(table_stream.readline())
+    table_stream.seek(0)
+    
+  samples = pandas.DataFrame = pandas.read_csv(
+    samples_table_path,
+    sep=dialect.delimiter,
+    comment="#",
+    dtype=str,
+    index_col=None,
+  )
+
+# Ensure required columns are available
+required_cols: set[str] = {"sample_id", "upstream_file", "downstream_file"}
+missing_cols: set[str] = required_cols - set(samples.columns)
+if len(missing_cols) > 0:
+  raise ValueError(f"Missing columns in samples table: {missing_cols}")
+samples = samples.set_index("sample_id", drop=False)
+
+# Acquire local snakemake-wrappers
+snakemake_wrappers_prefix: str = str(pathlib.Path(__file__).parent.parent.resolve())
+
+# Defining file access plugin entry points
+
+default_irods_env: str = os.path.expenduser("~/.irods/irods_environment.json")
+irods_host: str = config.get("irods_host", default_irods_env)
+if os.path.exists(irods_host):
+  storage irods_files:
+    provider="irods",
+    storage_irods_host=irods_host,
+
+storage local_files:
+  provider="fs",
+
+storage http_files:
+  provider="http",
+
+def get_provider(path: str) -> snakemake_interface_storage_plugins.storage_provider.SorageProviderBase | str:
+  """
+  This function returns the correct storage provider for a given path
+
+  Parameters:
+    path: str - path to the file
+  Return:
+    snakemake_interface_storage_plugins.storage_provider.SorageProviderBase | str - the correct storage provider for the given path
+  """
+  if path.startswith("http"):
+    return storage.http_files
+  elif path.startswith(tuple(config["cold_storage"])):
+    return storage.local_files
+  elif path.startswith(tuple(config["irods_prefix"])):
+    return storage.irods_files
+  return path
+
+# Misc functions
+
+def get_fastq_from_samples(sample_id: str, samples: pandas.DataFrame, stream: bool = False) -> list[str | snakemake_interface_storage_plugins.storage_provider.SorageProviderBase]:
+  """
+  This function returns the path(s) to fastq files for a given samples dataframe
+  It handles the case multiple sequencing were done on fastq files
+
+  Parameters:
+    sample_id: str - sample id
+    samples: pandas.DataFrame - samples dataframe
+    stream: bool - upstream (T) / downstream (F)
+
+  Return:
+   list[str | snakemake_interface_storage_plugins.storage_provider.SorageProviderBase] - list of paths to fastq files
+  """
+  fastq: str = samples.at[sample_id, "upstream_fastq" if stream else "downstream_fastq"]
+  if "," in fastq:
+    return [get_provider(path) for path in fastq.split(",")]
+  return [get_provider(fastq)]
+
+def split_threads(threads: int, jobs: int) -> tuple[int]:
+  """
+  This function splits the number of threads into a list of threads for each job
+  
+  Parameters:
+    threads: int - number of threads
+    jobs: int - number of jobs
+  Return:
+   tuple[int] - list of threads for each job
+  """
+  q, r = divmod(threads, into)
+  return tuple(q + 1 if job < r else q for job in range(jobs))
+
+
+def get_targets(config: dict[str, typing.Any]) -> dict[str, list[str] | str]:
+  """
+  Return the list of expected output files at the end of the pipeline
+  
+  Parameters:
+    config: dict[str, typing.Any] - configuration dictionary
+  Return:
+    dict[str, list[str] | str] - dictionary of expected output files
+  """
+  targets = {
+    "fastcat_reports": expand(
+      "results/fastq/QC/{sample_id}.{stream}.fastcat.html",
+      sample_id=samples.sample_id,
+      stream=(1, 2),
+    ),
+    "fastqc_reports": expand(
+      "results/fastq/QC/{sample_id}.{stream}.fastqc.html",
+      sample_id=samples.sample_id,
+      stream=(1, 2),
+    ),
+    "fastp_reports": expand(
+      "results/fastq/QC/{sample_id}.{stream}.fastp.{ext}",
+      sample_id=samples.sample_id,
+      stream=(1, 2),
+      ext=("html", "json"),
+    ),
+  }
+
+  if "fastq_screen_config" in config.keys():
+    if os.path.exists(config["fastq_screen_config"]):
+      targets["fastq_screen_reports"] = expand(
+        "results/fastq/QC/{sample_id}.{stream}.fastq_screen.html",
+        sample_id=samples.sample_id,
+        stream=(1, 2),
+      )
+
+  if config.get("chimeric", False):
+    targets["chimeric_mapping"] = expand(
+      "results/mapping/STAR_dna_chimeric/{sample_id}.{ext}",
+      sample_id=samples.sample_id,
+      ext=("bam", "bam.bai"),
+    )
+  else:
+    targets["chimeric_mapping"] = expand(
+      "results/mapping/STAR_dna_reads/{sample_id}.{ext}",
+      sample_id=samples.sample_id,
+      ext=("bam", "bam.bai"),
+    )
+
+  return targets
+
+# Snakemake rules interface functions
+
+def get_fastq(wildcards: snakemake.iocontainers.Wildcards, samples: pandas.Dataframe = samples,) -> str | snakemake_interface_storage_plugins.storage_provider.SorageProviderBase | list[str | snakemake_interface_storage_plugins.storage_provider.SorageProviderBase]:
+  return get_fastq_from_sample(
+    sample_id=str(wildcards.sample_id), 
+    samples=samples, 
+    stream=str(wildcards.stream) == "1",
+  )
+
+# Ensure snakemake wildcards are easily solved
+
+wildcard_constraints:
+  species=r"saccharomyces_cerevisiae|homo_sapiens|mus_musculus",
+  build=r"R64-1-1|GRCh38|GRCh37|GRCm38|GRCm39",
+  release=r"116|75|102|115",
+  gxf=r"gtf|gff|gff3",
+  seqtype=r"dna|cdna|cds",
+  stream=r"1|2",
+  sample_id=r"|".join(samples.sample_id),
+  is_chimeric=r"reads|chimeric",
+  chrom=r"|".join(list(map(str, range(1, 23)) + ["X", "Y", "MT")))),
+
+
+# Target rule, listing all expected output files
+rule target:
+  input:
+    fastcat_reports=expand(
+      "results/fastq/QC/{sample_id}.{stream}.fastcat.html",
+      sample_id=samples.sample_id,
+      stream=(1, 2),
+    ),
+    fastqc_reports=expand(
+      "results/fastq/QC/{sample_id}.{stream}.fastqc.html",
+      sample_id=samples.sample_id,
+      stream=(1, 2),
+    ),
+    fastp_reports=expand(
+      "results/fastq/QC/{sample_id}.{stream}.fastp.{ext}",
+      sample_id=samples.sample_id,
+      stream=(1, 2),
+      ext=("html", "json"),
+    ),
+
+# Genome sequence download
+
+rule reference_ensembl_sequence_download:
+  """from ensembl ftp"""
+  output:
+    "resources/{species}.{build}.{release}/{species}.{build}.{release}.{seqtype}.fasta",
+  log:
+    "logs/reference_ensembl_sequence_download/{species}.{build}.{release}.{seqtype}.log",
+  benchmark:
+    "benchmarks/reference_ensembl_sequence_download/{species}.{build}.{release}.{seqtype}.tsv"
+  threads: 1
+  params:
+    species="{species}",
+    build="{build}",
+    release="{release}",
+    seqtype="{seqtype}",
+  cache: "omit-software"
+  wrapper:
+    f"{snakemake_wrappers_prefix}/bio/reference/ensembl-sequence"
+
+
+rule samtools_faidx:
+  """on raw fasta sequence"""
+  input:
+    "resources/{species}.{build}.{release}/{species}.{build}.{release}.{seqtype}.fasta",
+  output:
+    "resources/{species}.{build}.{release}/{species}.{build}.{release}.{seqtype}.fasta.fai",
+  log:
+    "logs/samtools_faidx/{species}.{build}.{release}.{seqtype}.log",
+  benchmark:
+    "benchmarks/samtools_faidx/{species}.{build}.{release}.{seqtype}.tsv",
+  threads: 1
+  params:
+    extra="",
+  wrapper:
+    f"{snakemake_wrappers_prefix}/bio/samtools/faidx"
+
+
+rule picard_createsequencedictionary:
+  """on raw fasta sequence"""
+  input:
+    "resources/{species}.{build}.{release}/{species}.{build}.{release}.{seqtype}.fasta",
+  output:
+    "resources/{species}.{build}.{release}/{species}.{build}.{release}.{seqtype}.dict",
+  log:
+    "logs/picard_createsequencedictionary/{species}.{build}.{release}.{seqtype}.log",
+  benchmark:
+    "benchmarks/picard_createsequencedictionary/{species}.{build}.{release}.{seqtype}.tsv",
+  threads: 1
+  params:
+    extra="",
+  wrapper:
+    f"{snakemake_wrappers_prefix}/bio/picard/createsequencedictionary"
+
+
+rule reference_ensembl_annotation_download:
+  """from ensembl ftp"""
+  output:
+    "resources/{species}.{build}.{release}/{species}.{build}.{release}.{gxf}",
+  log:
+    "logs/reference_ensembl_annotation_download/{species}.{build}.{release}.{gxf}.log",
+  benchmark:
+    "benchmarks/reference_ensembl_annotation_download/{species}.{build}.{release}.{gxf}.tsv"
+  threads: 1
+  params:
+    species="{species}",
+    build="{build}",
+    release="{release}",
+    gxf="{gxf}",
+    flavor="",
+  cache: "omit-software"
+  wrapper:
+    f"{snakemake_wrappers_prefix}/bio/reference/ensembl-annotation"
+
+# Access and concatenate fastq files
+
+rule fastcat_qc_crabz:
+  """on raw fastq files"""
+  input:
+    fastq=lambda wildcards: get_fastq(wildcards, sample)
+  output:
+    fastq=temp("temp/fastcat_qc_crabz/{sample_id}.{stream}.fastq.gz"),
+    html=report(
+      "results/fastq/QC/{sample}.{stream}.fastcat.html",
+      caption="reports/fastcat_report.rst",
+      category="FastQ-QC",
+      subcategory="fastcat",
+      labels={
+        "sample_id": "{sample_id}",
+      },
+    ),
+  log:
+    "logs/fastcat_qc_crabz/{sample_id}.{stream}.log",
+  benchmark:
+    "benchmarks/fastcat_qc_crabz/{sample_id}.{stream}.tsv"
+  threads: 6
+  shadow: "minimal"
+  params:
+    fastcat_qc_extra=lambda wildcards: str(
+      "--input-fmt='fastq' --verbose --dust --html-report --sample='{wildcards.sample_id}' "
+    ),
+    crabz_extra="--format 'gzip'--compression-level 6",
+    mv_extra="--verbose",
+    available_threads=lambda wildcards, threads: split_threads(threads, 2),
+  conda:
+    "environment/fastcat_crabz.yaml"
+  shell:
+    "( fastcat qc {params.fastcat_qc_extra} {input.fastq} --threads {params.available_threads[0]} | "
+    "  crabz {params.crabz_extra} --output {output.fastq} --compression-threads {params.available_threads[1]} && "
+    "  mv {params.mv_extra} fastcat_report.html {output.html} "
+    ") > {log} 2>&1"
+
+
+# Quality control on concatenated fastq files
+
+rule fastqc:
+  """on concatenated fastq files from fastcat"""
+  input:
+    "temp/fastcat_qc_crabz/{sample_id}.{stream}.fastq.gz",
+  output:
+    html=report(
+      "results/fastq/QC/{sample_id}.{stream}.fastqc.html",
+      caption="reports/fastqc_report.rst",
+      category="FastQ-QC",
+      subcategory="fastqc",
+      labels={
+        "sample_id": "{sample_id}",
+      },
+    ),
+    zip="results/fastq/QC/{sample_id}.{stream}.fastqc.zip",
+  log:
+    "logs/fastq/QC/{sample_id}.{stream}.log",
+  benchmark:
+    "benchmarks/fastq/QC/{sample_id}.{stream}.tsv",
+  threads: 1
+  params:
+    extra="",
+  wrapper:
+    f"{snakemake_wrappers_prefix}/bio/fastqc"
+
+
+# Fastq files trimming and post-trimming QC
+
+rule fastp:
+  """on concatenated fastq files"""
+  input:
+    sample=expand(
+      "temp/fastcat_qc_crabz/{sample_id}.{stream}.fastq.gz", 
+      stream=(1, 2), 
+      allow_missing=True,
+    ),
+  output:
+    trimmed=expand(
+      "temp/fastp/{sample_id}.{stream}.fastq.gz", 
+      stream=(1, 2), 
+      allow_missing=True,
+    ),
+    html=report(
+      "results/fastq/QC/{sample_id}.{stream}.fastp.html",
+      caption="reports/fastp_report.rst",
+      category="FastQ-QC",
+      subcategory="fastp",
+      labels={
+        "sample_id": "{sample_id}",
+      },
+    ),
+    json=temp("results/fastq/QC/{sample_id}.{stream}.fastp.json"),
+  log:
+    "logs/fastp/{sample_id}.{stream}.log",
+  benchmark:
+    "benchmark/fastp/{sample_id}.{stream}.tsv",
+  threads: 8
+  params:
+    extra="",
+  wrapper:
+    f"{snakemake_wrappers_prefix}/bio/fastp"
+
+
+rule fastq_screen:
+  """on trimmed fastq files"""
+  input:
+    "temp/fastp/{sample_id}.{stream}.fastq.gz",
+  output:
+    txt=temp("results/FastQ-QC/{sample_id}.{stream}.fastq_screen.txt"),
+    png=report(
+      "results/FastQ-QC/{sample_id}.{stream}.fastq_screen.png",
+      category="FastQ-QC",
+      subcategory="fastq_screen",
+      labels={
+        "sample_id": "{sample_id}",
+      },
+    ),
+  params:
+    fastq_screen_config=config.get("fastq_screen_config", None),
+    subset=100_000,
+    aligner="bowtie2",
+  wrapper:
+    f"{snakemake_wrappers_prefix}/bio/fastq_screen"
+
+
+# STAR mapping
+
+rule star_index_genome_sequence:
+  """on indexed ensembl sequence"""
+  input:
+    fasta="resources/{species}.{build}.{release}/{species}.{build}.{release}.{seqtype}.fasta",
+    fasta_index="resources/{species}.{build}.{release}/{species}.{build}.{release}.{seqtype}.fasta.fai",
+    gtf="resources/{species}.{build}.{release}/{species}.{build}.{release}.gtf"
+  output:
+    directory("resources/{species}.{build}.{release}/star_index_{seqtype}"),
+  log:
+    "logs/star_index_genome_sequence/{species}.{build}.{release}.{seqtype}.log",
+  benchmark:
+    "benchmarks/star_index_genome_sequence/{species}.{build}.{release}.{seqtype}.tsv",
+  threads: 20
+  params:
+    extra="",
+  wrapper:
+    f"{snakemake_wrappers_prefix}/bio/star/index"
+
+
+rule star_align_reads:
+  """on trimmed reads and indexed genome sequence"""
+  input:
+    fq1=["temp/fastp/{sample_id}.1.fastq.gz"],
+    fq2=["temp/fastp/{sample_id}.2.fastq.gz"],
+    index="resources/{species}.{build}.{release}/star_index_{seqtype}",
+  output:
+    aln=temp("temp/star_align_reads/{sample_id}.{seqtype}/{sample_id}.bam"),
+    log=temp("temp/star_align_reads/{sample_id}.{seqtype}/Log.out"),
+    log_final=temp("temp/star_align_reads/{sample_id}.{seqtype}/Log.final.out"),
+    sj=temp("temp/star_align_reads/{sample_id}.{seqtype}/SJ.out.tab"),
+  log:
+    "logs/star_align_reads/{sample_id}.{seqtype}.log",
+  benchmark:
+    "benchmarks/star_align_reads/{sample_id}.{seqtype}.tsv",
+  threads: 20
+  params:
+    extra=str(
+      "--twopassMode Basic "
+      "--outSAMtype BAM Unsorted "
+      "--outFilterType BySJout "
+      "--outFilterMultimapNmax 20 "
+      "--alignSJoverhangMin 8 "
+      "--outFilterMismatchNmax 999 "
+      "--outFilterMismatchNoverReadLmax 0.04 "
+      "--alignIntronMin 20 "
+      "--alignIntronMax 1000000 "
+      "--alignMatesGapMax 1000000 "
+    ),
+  wrapper:
+    f"{snakemake_wrappers_prefix}/bio/star/align"
+
+
+use rule star_align_reads as star_align_chimeric with:
+  output:
+    aln=temp("temp/star_align_chimeric/{sample_id}.{seqtype}/{sample_id}.bam"),
+    log=temp("temp/star_align_chimeric/{sample_id}.{seqtype}/Log.out"),
+    log_final=temp("temp/star_align_chimeric/{sample_id}.{seqtype}/Log.final.out"),
+    sj=temp("temp/star_align_chimeric/{sample_id}.{seqtype}/SJ.out.tab"),
+  log:
+    "logs/star_align_chimeric/{sample_id}.{seqtype}.log",
+  benchmark:
+    "benchmarks/star_align_chimeric/{sample_id}.{seqtype}.tsv",
+  params:
+    extra=str(
+      "--twopassMode Basic "
+      "--outSAMtype BAM Unsorted "
+      "--outFilterType BySJout "
+      "--outFilterMultimapNmax 20 "
+      "--alignSJoverhangMin 8 "
+      "--outFilterMismatchNmax 999 "
+      "--outFilterMismatchNoverReadLmax 0.04 "
+      "--alignIntronMin 20 "
+      "--alignIntronMax 1000000 "
+      "--alignMatesGapMax 1000000 "
+      "--chimOutType WithinBAM "
+    ),
+
+
+# Post process bam files
+
+rule sambamba_sort:
+  """on raw aligned reads"""
+  input:
+    "temp/star_align_{is_chimeric}/{sample_id}.{seqtype}/{sample_id}.bam",
+  output:
+    temp("temp/sambamba_sort/{is_chimeric}.{seqtype}/{sample_id}.bam"),
+  log:
+    "logs/sambamba_sort/{is_chimeric}.{seqtype}/{sample_id}.log",
+  benchmark:
+    "benchmarks/sambamba_sort/{is_chimeric}.{seqtype}/{sample_id}.tsv",
+  threads: 10
+  params:
+    "",
+  wrapper:
+    f"{snakemake_wrappers_prefix}/bio/sambamba/sort"
+
+
+rule sambamba_view:
+  """on position sorted bams"""
+  input:
+    "temp/sambamba_sort/{is_chimeric}.{seqtype}/{sample_id}.bam",
+  output:
+    temp("temp/sambamba_view/{is_chimeric}.{seqtype}/{sample_id}.bam"),
+  log:
+    "logs/sambamba_view/{is_chimeric}.{seqtype}/{sample_id}.log",
+  benchmark:
+    "benchmarks/sambamba_view/{is_chimeric}.{seqtype}/{sample_id}.tsv",
+  threads: 2
+  params:
+    extra=(
+        " --format 'bam' "
+        "--filter 'mapping_quality >= 30 and not (unmapped or mate_is_unmapped)' "
+    ),
+  wrapper:
+    f"{snakemake_wrappers_prefix}/bio/sambamba/view"
+
+
+rule picard_addorreplacereadgroups:
+  """on filtered reads"""
+  input:
+    "temp/sambamba_view/{is_chimeric}.{seqtype}/{sample_id}.bam",
+  output:
+    temp("temp/picard_addorreplacereadgroups/{is_chimeric}.{seqtype}/{sample_id}.bam"),
+  log:
+    "logs/picard_addorreplacereadgroups/{is_chimeric}.{seqtype}/{sample_id}.log",
+  benchmark:
+    "benchmarks/picard_addorreplacereadgroups/{is_chimeric}.{seqtype}/{sample_id}.tsv",
+  threads: 1
+  params:
+    extra=lambda wildcards: str(
+      "--RGLB lib1 "
+      "--RGPL illumina "
+      f"--RGPU {wilcards.sample} --RGSM {wilcards.sample}"
+    ),
+  wrapper:
+    f"{snakemake_wrappers_prefix}/bio/picard/addorreplacereadgroups"
+
+
+rule sambamba_markdup:
+  """on grouped bam"""
+  input:
+    "temp/picard_addorreplacereadgroups/{is_chimeric}.{seqtype}/{sample_id}.bam",
+  output:
+    "results/mapping/STAR_{seqtype}_{is_chimeric}/{sample_id}.bam",
+  log:
+    "logs/sambamba_markdup/{is_chimeric}.{seqtype}/{sample_id}.log",
+  benchmark:
+    "benchmarks/sambamba_markdup/{is_chimeric}.{seqtype}/{sample_id}.tsv",
+  threads: 2
+  params:
+    extra="",
+  wrapper:
+    f"{snakemake_wrappers_prefix}/bio/sambamba/markdup"
+
+rule sambamba_index:
+  """on marked reads"""
+  input:
+    "results/mapping/STAR_{seqtype}_{is_chimeric}/{sample_id}.bam",
+  output:
+    "results/mapping/STAR_{seqtype}_{is_chimeric}/{sample_id}.bam.bai",
+  log:
+    "logs/sambamba_index/{is_chimeric}.{seqtype}/{sample_id}.log",
+  benchmark:
+    "benchmarks/sambamba_index/{is_chimeric}.{seqtype}/{sample_id}.tsv",
+  threads: 1
+  params:
+    extra="",
+  wrapper:
+    f"{snakemake_wrappers_prefix}/bio/sambamba/index"
+
+# Quality controls on BAM
+
+rule rustqc:
+  """on cleaned indexed reads"""
+  input:
+    bam="results/mapping/STAR_{seqtype}_{is_chimeric}/{sample_id}.bam",
+    bai="results/mapping/STAR_{seqtype}_{is_chimeric}/{sample_id}.bam.bai",
+    fasta="resources/{species}.{build}.{release}/{species}.{build}.{release}.{seqtype}.fasta",
+    fasta_index="resources/{species}.{build}.{release}/{species}.{build}.{release}.{seqtype}.fasta.fai",
+    gtf="resources/{species}.{build}.{release}/{species}.{build}.{release}.gtf",
+  output:
+    qc=directory("results/mapping/QC/STAR_{seqtype}_{is_chimeric}/{sample_id}"),
+    json=temp("results/mapping/QC/STAR_{seqtype}_{is_chimeric}/{sample_id}.rustqc.json"),
+
+  log:
+    "logs/rustqc/{sample_id}.log",
+  benchmark:
+    "benchmarks/rustqc/{sample_id}.tsv",
+  threads: 20
+  params:
+    extra=lambda wildcards: str(
+      "--preseq-seed 42 "
+      "--tin-seed 42 "
+      "--junction-saturation-seed 42 "
+      "--verbose "
+      "--paired "
+      "--unstranded "
+      f"--sample-name '{wildcards.sample_id}' "
+    ),
+  conda:
+    "environments/rustqc.yml"
+  shell:
+    "rustqc rna {params.extra} --gtf {input.gtf:q} "
+    "--reference {input.fasta:q} --outdir {output.qc:q} "
+    "--threads {threads} --json-summary {output.json:q} "
+    "{input.bam:q} > {log:q} 2>&1 "
+
+
+# Split bam / gtf per-chromosome
+
+rule samtools_view_split_chromosomes:
+  input:
+    "results/mapping/STAR_{seqtype}_{is_chimeric}/{sample_id}.bam",
+    ref="results/reference/{seqtype}_{is_chimeric}/{sample_id}.fasta",
+    ref_idx="results/reference/{seqtype}_{is_chimeric}/{sample_id}.fasta.fai.",
+  output:
+    temp("temp/samtools_view_split_chromosomes/{sample_id}.{chrom}.{seqtype}_{is_chimeric}.bam"),
+    idx=temp("temp/samtools_view_split_chromosomes/{sample_id}.{chrom}.{seqtype}_{is_chimeric}.bam.bai"),
+  log:
+    "logs/samtools_view_split_chromosomes/{sample_id}.{chrom}.{seqtype}_{is_chimeric}.log",
+  benchmark:
+    "benchmark/samtools_view_split_chromosomes/{sample_id}.{chrom}.{seqtype}_{is_chimeric}.tsv",
+  threads: 2
+  params:
+    extra="",
+    region=lambda wildcards: f"{wildcards.chrom}",
+  wrapper:
+    f"{snakemake_wrappers_prefix}/bio/samtools/view"
+
+
+rule bedopt_gtf_genes_to_bed:
+  input:
+    "resources/{species}.{build}.{release}/{species}.{build}.{release}.gtf",
+  output:
+    temp("temp/bedopt_gtf_genes_to_bed/{sample_id}.{chrom}.{seqtype}_{is_chimeric}.bed"),
+  log:
+    "logs/bedopt_gtf_genes_to_bed/{sample_id}.{chrom}.{seqtype}_{is_chimeric}.log",
+  benchmark:
+    "benchmark/bedopt_gtf_genes_to_bed/{sample_id}.{chrom}.{seqtype}.{is_chimeric}.tsv",
+  threads: 1
+  params:
+    grep_extra=lambda wilcards: f"-P '^{wildcards.chrom}",
+    bedops_extra="-i gtf",
+    cut_extra="-f 1",
+    sort_extra="-k1,1 -k2,2",
+    uniq_extra="",
+  conda:
+    "environment/bedops_shell.yaml"
+  shell:
+    "grep {params.grep_extra} {input:q} |"
+    " convert2bed {params.bedopt_extra} |"
+    " cut {params.cut_extra} |"
+    " sort {params.sort_extra} |"
+    " uniq {params.uniq} > {output:q} 2> {log:q}"
+  
+
+
+# GATK variant calling tumor-only
+
+rule mutect2_call_tumor_only:
+  """on processed bam"""
+  input:
+    fasta="results/reference/dna_reads/{sample_id}.fasta",
+    fasta_dict="results/reference/dna_reads/{sample_id}.dict",
+    fasta_fai="results/reference/dna_reads/{sample_id}.fasta.fai",
+    map="temp/samtools_view_split_chromosomes/{sample_id}.{chrom}.dna_reads.bam",
+    map_idx="temp/samtools_view_split_chromosomes/{sample_id}.{chrom}.dna_reads.bam.bai",
+    intervals="temp/bedopt_gtf_genes_to_bed/{sample_id}.{chrom}.{seqtype}_{is_chimeric}.bed",
+  output:
+    vcf=temp("temp/mutect2_call/{sample_id}.{chrom}.vcf.gz"),
+    vcf_idx=temp("temp/mutect2_call/{sample_id}.{chrom}.vcf.gz.tbi"),
+    f1r2=temp("temp/mutect2_call/{sample_id}.{chrom}.f1r2.tar.gz"),
+  threads: 1
+  params:
+    extra=lambda wildcards: f"--tumor-sample '{wildcards.sample_id}'",
+  wrapper:
+    f"{snakemake_wrappers_prefix}/bio/gatk/mutect"
+
+rule gatk_get_pileup_summaries:
+  """on raw called variants"""
+  input:
+    bam="temp/samtools_view_split_chromosomes/{sample_id}.{chrom}.dna_reads.bam",
+    bai=="temp/samtools_view_split_chromosomes/{sample_id}.{chrom}.dna_reads.bam.bai",
+    variants="temp/mutect2_call/{sample_id}.{chrom}.vcf.gz",
+    variants_tbi="temp/mutect2_call/{sample_id}.{chrom}.vcf.gz.tbi",
+    intervals="temp/bedopt_gtf_genes_to_bed/{sample_id}.{chrom}.{seqtype}_{is_chimeric}.bed",
+  output:
+    
