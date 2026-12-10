@@ -6,7 +6,6 @@ __author__ = "Thibault Dayris"
 __copyright__ = "Copyright 2026, Thibault Dayris"
 __license__ = "MIT"
 
-from os.path import commonprefix
 from snakemake.shell import shell
 
 extra = snakemake.params.get("extra", "")

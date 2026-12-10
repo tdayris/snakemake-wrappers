@@ -2592,11 +2592,19 @@ def test_fastqc(run):
         ["snakemake", "qc/fastqc/a.html"],
     )
 
-def test_fastcat(run):
+def test_fastcat_lint(run):
     run(
         "bio/fastcat/lint",
         ["snakemake", "linted.fq"],
         compare_results_with_expected={"reads.fq": "linted.fq"},
+    )
+
+
+def test_fastcat_qc(run):
+    run(
+        "bio/fastcat/qc",
+        ["snakemake", "test_fastcat_fastq.fastq.gz", "barcodes", "progression.jsonl"]
+        # compare_results_with_expected={},
     )
 
 def test_fastq_screen(run):

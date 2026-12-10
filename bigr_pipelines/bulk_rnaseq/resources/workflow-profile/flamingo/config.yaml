@@ -1,0 +1,137 @@
+set-resources:
+  # reference_ensembl_sequence_download:
+  # reference_ensembl_annotation_download
+  samtools_faidx:
+    mem: min(1500, max(100, attempt * 60))
+    runtime: min(15, max(10, attempt * 5))
+  picard_createsequencedictionary:
+    mem: min(2000, max(1500, attempt * 750))
+    runtime: min(30, max(10, attempt * 7))
+  fastcat_qc_crabz:
+    mem: min(10000, max(2000, attempt * 1500))
+    runtime: min(480, max(40, attempt * 30))
+  fastqc:
+    mem: min(2500, max(1750, attempt * 1500))
+    runtime: min(480, max(60, attempt * 45))
+  fastp:
+    mem: min(2500, max(1400, attempt * 1000))
+    runtime: min(240, max(45, attempt * 30))
+  fastq_screen:
+    mem: min(10000, max(3750, attempt * 2500))
+    runtime: min(480, max(120, attempt * 75))
+  multiqc_fastq:
+    mem: min(8000, max(2500, attempt * 2000))
+    runtime: min(240, max(45, attempt * 30))
+  star_index_genome_sequence:
+    mem: min(50000, max(35000, attempt * 23000))
+    runtime: min(600, max(360, attempt * 200))
+  star_align_reads:
+    mem: min(50000, max(35000, attempt * 23000))
+    runtime: min(600, max(360, attempt * 200))
+  star_align_chimeric:
+    mem: min(50000, max(35000, attempt * 23000))
+    runtime: min(600, max(360, attempt * 200))
+  sambamba_sort:
+    mem: min(6000, max(3000, attempt * 2500))
+    runtime: min(240, max(45, attempt * 30))
+  sambamba_view:
+    mem: min(6000, max(1500, attempt * 1000))
+    runtime: min(240, max(40, attempt * 30))
+  picard_addorreplacereadgroups:
+    mem: min(3000, attempt * 1500)
+    runtime: min(240, max(45, attempt * 30))
+  sambamba_markdup:
+    mem: min(4000, max(1500, attempt * 1000))
+    runtime: min(240, max(45, attempt * 30))
+  sambamba_index:
+    mem: min(1500, max(1000, attempt * 750))
+    runtime: min(240, max(20, attempt * 15))
+  rustqc:
+    mem: min(20000, max(10000, attempt * 8000))
+    runtime: min(240, max(45, attempt * 30))
+  multiqc_bams:
+    mem: min(8000, max(2500, attempt * 2000))
+    runtime: min(240, max(45, attempt * 30))
+  samtools_view_split_chromosomes:
+    mem: min(6000, max(1500, attempt * 1000))
+    runtime: min(240, max(40, attempt * 30))
+  gatk_split_n_cigar_reads:
+    mem: min(3000, attempt * 1500)
+    runtime: min(240, max(45, attempt * 30))
+  bedopt_gtf_genes_to_bed:
+    mem: min(6000, max(3000, attempt * 2500))
+    runtime: min(240, max(45, attempt * 30))
+  mutect2_call_tumor_only:
+    mem: min(80000, max(45000, attempt * 30000))
+    runtime: min(11520, max(2880, attempt * 2160))
+  gatk_get_pileup_summaries:
+    mem: min(80000, max(25000, attempt * 20000))
+    runtime: min(11520, max(2880, attempt * 2160))
+  gatk_calculate_contamination: 
+    mem: min(80000, max(25000, attempt * 20000))
+    runtime: min(11520, max(2880, attempt * 2160))
+  gatk_learn_read_orientation_model:
+    mem: min(80000, max(25000, attempt * 20000))
+    runtime: min(11520, max(2880, attempt * 2160))
+  gatk_filter_mutect_call:
+    mem: min(80000, max(25000, attempt * 20000))
+    runtime: min(11520, max(2880, attempt * 2160))
+  fastvep_cache:
+    mem: min(8000, max(6000, attempt * 5000))
+    runtime: min(10, attempt)
+  fastvep_sa_build:
+    mem: min(5000, max(800, attempt * 750))
+    runtime: min(10, attempt)
+  fastvep_sa_build_clinvar:
+    mem: min(5000, max(800, attempt * 750))
+    runtime: min(10, attempt)
+  fastvep_sa_build_dbnsfp:
+    mem: min(5000, max(800, attempt * 750))
+    runtime: min(10, attempt)
+  fastvep_sa_build_gnomad: 
+    mem: min(5000, max(800, attempt * 750))
+    runtime: min(10, attempt)
+  fastvep_transcripts_cache:
+    mem: min(8000, max(6000, attempt * 5000))
+    runtime: min(10, attempt)
+  # vep_cache_download
+  fastvep_annotate:
+    mem: min(8000, max(6000, attempt * 5000))
+    runtime: min(10, attempt)
+  bcftools_concat:
+    mem: min(4000, max(1500, attempt * 1000))
+    runtime: min(240, max(45, attempt * 30))
+  bcftools_sort:
+    mem: min(6000, max(3000, attempt * 2500))
+    runtime: min(240, max(45, attempt * 30))
+  bcftools_view:
+    mem: min(4000, max(1500, attempt * 1000))
+    runtime: min(240, max(45, attempt * 30))
+  bcftools_norm:
+    mem: min(4000, max(1500, attempt * 1000))
+    runtime: min(240, max(45, attempt * 30))
+  pytmb_effective_genome_size:
+    mem: min(30000, max(10000, attempt * 8000))
+    runtime: min(240, max(75, attempt * 60))
+  pytmb:
+    mem: min(30000, max(10000, attempt * 8000))
+    runtime: min(240, max(75, attempt * 60))
+  bcftools_index:
+    mem: min(4000, max(1500, attempt * 1000))
+    runtime: min(240, max(45, attempt * 30))
+  bcftools_stats:
+    mem: min(4000, max(1500, attempt * 1000))
+    runtime: min(240, max(45, attempt * 30))
+  gatk_varianteval:
+    mem: min(15000, attempt * 1500)
+    runtime: min(240, max(45, attempt * 30))
+  multiqc_variants:
+    mem: min(8000, max(2500, attempt * 2000))
+    runtime: min(240, max(45, attempt * 30))
+  # vcf_to_maf
+  # crabz_maf_compression
+  salmon_create_decoy_sequences:
+    mem: min(1500, max(750, attempt * 500))
+    runtime: min(240, max(45, attempt * 30))
+    
+

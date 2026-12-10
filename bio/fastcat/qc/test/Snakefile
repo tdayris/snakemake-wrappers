@@ -6,7 +6,7 @@ rule test_fastcat_fastq:
         # coverage_bed="", 
         reads=expand(
             "fastq_files/bc{n}.fastq.gz",
-            n=(1, 2),
+            n=(0, 1),
         ),
     output:
         # Optional path to concatenated reads. Only for fastq input.
@@ -48,7 +48,7 @@ rule test_fastcat_demux:
         # Optional demultiplexing directory. It contains one directory per barcode.
         demux=directory("barcodes"),
         # Optional HTML report
-        html="test_fastcat_fastq.report.html",
+        html=directory("test_fastcat_demux.report.html"),
         # Optional per-read VERY LARGE table
         # per_read="",
     threads: 2
@@ -73,15 +73,15 @@ rule test_fastcat_bam:
         # Optional path to concatenated reads. Only for fastq input.
         # reads="",
         # Optional path to machine-readable progress. Only for BAM coverage.
-        jsonl_progress="progression.jsonl",
+        json_progress="progression.jsonl",
         # Optional coverage directory. Only for BAM coverage options.
         coverage=directory("400_coverage"),
         # Optional demultiplexing directory. It contains one directory per barcode.
         # demux="",
         # Optional HTML report
-        html="test_fastcat_fastq.report.html",
+        # html="test_fastcat_bam.report.html",
         # Optional per-read VERY LARGE table
-        per_read="test_fastcat_fastq.per_reads.tsv",
+        # per_read="test_fastcat_bam.per_reads.tsv",
     threads: 2
     log:
         "test_fastcat_fastq.log",

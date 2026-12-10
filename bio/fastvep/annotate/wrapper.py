@@ -28,7 +28,7 @@ fasta = snakemake.input.get("fasta")
 if fasta:
     extra += f" --fasta {quote(fasta)}"
 
-cache = snakemake.input.get("cache")
+cache = snakemake.input.get("cache_dir")
 if cache:
     extra += f" --cache-dir {quote(cache)}"
 
@@ -39,6 +39,10 @@ if transcript_cache:
 sa_dir = snakemake.input.get("sa_dir")
 if sa_dir:
     extra += f" --sa-dir {quote(sa_dir)}"
+else:
+    osa_dir = pathlib.Path(snakemake.input.get("osa")[0]).parent
+    if osa_dir:
+        extra += f" --sa-dir {quote(osa_dir)}"
 
 acmg_config = snakemake.input.get("acmg_config")
 if acmg_config:
